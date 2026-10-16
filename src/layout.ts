@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   CONFIG_DIR_NAME,
   CONFIG_FILENAME,
+  LOCAL_CONFIG_FILENAME,
   MACHINE_ID_FILENAME,
   STATUS_FILENAME,
   SYNCHRONIZATION_NOTICE_FILENAME,
@@ -22,6 +23,10 @@ export function configDir(root: string): string {
 
 export function configPath(root: string): string {
   return path.join(configDir(root), CONFIG_FILENAME);
+}
+
+export function localConfigPath(root: string): string {
+  return path.join(configDir(root), LOCAL_CONFIG_FILENAME);
 }
 
 export function statusPath(root: string): string {

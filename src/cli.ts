@@ -3,8 +3,8 @@
 import { readFile } from 'node:fs/promises';
 import process from 'node:process';
 
-import { loadConfig } from './config.js';
-import { configPath } from './layout.js';
+import { loadConfig, validateDestinationCandidate } from './config.js';
+import { configPath, localConfigPath } from './layout.js';
 import { createConsoleLogger, label, paint, printBanner } from './output.js';
 import { pathExists } from './paths.js';
 import { SyncService } from './service.js';
@@ -71,13 +71,17 @@ async function main(): Promise<void> {
   const repoRoot = process.cwd();
   const configFile = configPath(repoRoot);
 
-  if (args.includes('--setup') || !(await pathExists(configFile))) {
+  if (args.includes('--setup') || !(await pathExists(configFile)) || !(await pathExists(localConfigPath(repoRoot)))) {
     if (!(await runSetup(repoRoot))) {
       return;
     }
   }
 
-  const config = await loadConfig(configFile, repoRoot);
+  let config = await loadConfig(configFile, repoRoot);
+  if (!(await validateDestinationCandidate(repoRoot, config.destination)).ok) {
+    if (!(await runSetup(repoRoot))) return;
+    config = await loadConfig(configFile, repoRoot);
+  }
   const ctx: SyncContext = {
     repoRoot,
     driveRoot: config.destination,

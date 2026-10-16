@@ -1,11 +1,13 @@
-import { lstat, mkdir, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { createInterface, type Interface } from 'node:readline/promises';
 
 import {
   loadConfig,
+  parseConfig,
   renderConfigYaml,
+  renderLocalConfigYaml,
   validateDestinationCandidate,
 } from './config.js';
 import {
@@ -18,7 +20,7 @@ import {
   PREVIEW_WARN_TOTAL_BYTES,
   type DefaultItemSource,
 } from './constants.js';
-import { configDir, configPath, noticePath } from './layout.js';
+import { configDir, configPath, localConfigPath, noticePath } from './layout.js';
 import { writeConfigurationMirror, writeSynchronizationNotice } from './notice.js';
 import { formatSize } from './output.js';
 import {
@@ -169,6 +171,7 @@ async function previewSelection(
  */
 export async function runSetup(repoRoot: string): Promise<boolean> {
   const configFile = configPath(repoRoot);
+  const localFile = localConfigPath(repoRoot);
   const configAlreadyExists = await pathExists(configFile);
 
   let existing: Config | undefined;
@@ -177,7 +180,9 @@ export async function runSetup(repoRoot: string): Promise<boolean> {
     try {
       existing = await loadConfig(configFile, repoRoot);
     } catch {
-      existing = undefined;
+      try {
+        existing = parseConfig(await readFile(configFile, 'utf8'), repoRoot);
+      } catch { existing = undefined; }
     }
   }
 
@@ -222,7 +227,11 @@ export async function runSetup(repoRoot: string): Promise<boolean> {
     let destination: string | undefined;
 
     while (destination === undefined) {
-      const defaultDestination = existing?.destination ?? '';
+      let localDestination = '';
+      try {
+        localDestination = (await loadConfig(configFile, repoRoot)).destination;
+      } catch { /* First setup on this machine. */ }
+      const defaultDestination = localDestination || '';
       const answer = await rl.question(
         `Destination directory${defaultDestination ? ` [${defaultDestination}]` : ''}: `,
       );
@@ -359,7 +368,7 @@ export async function runSetup(repoRoot: string): Promise<boolean> {
 
     const confirmed = await promptYesNo(
       rl,
-      `Write ${path.relative(repoRoot, configFile)}?`,
+      `Write ${path.relative(repoRoot, configFile)} and ${path.relative(repoRoot, localFile)}?`,
       true,
     );
 
@@ -384,8 +393,10 @@ export async function runSetup(repoRoot: string): Promise<boolean> {
 
     await mkdir(configDir(repoRoot), { recursive: true });
     await writeFile(configFile, renderConfigYaml(setupConfig), 'utf8');
+    await writeFile(localFile, renderLocalConfigYaml(destination), 'utf8');
 
     console.log(`[gsynchro] wrote ${configFile}`);
+    console.log(`[gsynchro] wrote ${localFile}`);
 
     return await promptYesNo(rl, 'Start gsynchro now?', true);
   } finally {

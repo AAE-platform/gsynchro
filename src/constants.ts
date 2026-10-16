@@ -6,6 +6,7 @@ export const STATUS_HISTORY_LIMIT = 50;
 
 export const CONFIG_DIR_NAME = '.gsynchro';
 export const CONFIG_FILENAME = 'gsynchro.yml';
+export const LOCAL_CONFIG_FILENAME = 'gsynchro.local.yml';
 export const STATUS_FILENAME = 'gsynchro.status';
 export const MACHINE_ID_FILENAME = 'machine-id.json';
 export const TRASH_DIR_NAME = '.trash';
@@ -16,6 +17,7 @@ export const CONFIG_MIRROR_MARKER = '# gsynchro authoritative repository configu
 export const FILE_IDENTITY_PATTERN = /<!-- gsynchro:v1 id=([0-9a-f-]{36}) registered=([^\s]+) -->/i;
 
 export const CONFIG_GITIGNORE_ENTRIES = [
+  'gsynchro.local.yml',
   'machine-id.json',
   'gsynchro.status',
   'gsynchro.status.tmp-*',

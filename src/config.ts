@@ -15,6 +15,7 @@ import {
   normalizeRelative,
 } from './paths.js';
 import type { Config } from './types.js';
+import { configPath, localConfigPath } from './layout.js';
 
 /**
  * Parses and validates a configuration. A relative `destination` is
@@ -23,13 +24,8 @@ import type { Config } from './types.js';
 export function parseConfig(raw: string, baseDirectory: string): Config {
   const parsed = (YAML.parse(raw) ?? {}) as Partial<Config>;
 
-  if (
-    typeof parsed.destination !== 'string' ||
-    !parsed.destination.trim()
-  ) {
-    throw new Error(
-      'gsynchro.yml: "destination" is required',
-    );
+  if (parsed.destination !== undefined && (typeof parsed.destination !== 'string' || !parsed.destination.trim())) {
+    throw new Error('gsynchro.yml: "destination" must be a non-empty path');
   }
 
   if (
@@ -101,7 +97,7 @@ export function parseConfig(raw: string, baseDirectory: string): Config {
   }
 
   return {
-    destination: path.resolve(baseDirectory, parsed.destination),
+    destination: path.resolve(baseDirectory, parsed.destination ?? '.'),
     debounce: parsed.debounce ?? DEFAULT_DEBOUNCE_SECONDS,
     maxFileSizeMiB: parsed.maxFileSizeMiB ?? DEFAULT_MAX_FILE_SIZE_MIB,
     items: parsed.items.map(normalizeRelative),
@@ -110,10 +106,17 @@ export function parseConfig(raw: string, baseDirectory: string): Config {
 }
 
 export async function loadConfig(
-  configFile: string,
+  _configFile: string,
   baseDirectory: string,
 ): Promise<Config> {
-  return parseConfig(await readFile(configFile, 'utf8'), baseDirectory);
+  const sharedRaw = await readFile(configPath(baseDirectory), 'utf8');
+  const localRaw = await readFile(localConfigPath(baseDirectory), 'utf8');
+  const shared = YAML.parse(sharedRaw) as Record<string, unknown>;
+  const local = YAML.parse(localRaw) as Record<string, unknown>;
+  if (typeof local.destination !== 'string' || !local.destination.trim()) {
+    throw new Error('gsynchro.local.yml: "destination" is required');
+  }
+  return parseConfig(YAML.stringify({ ...shared, destination: local.destination }), baseDirectory);
 }
 
 function yamlString(value: string): string {
@@ -134,8 +137,6 @@ export function renderConfigYaml(cfg: Config): string {
     '# This file is generated from .gsynchro/gsynchro.yml in the repository.\n' +
     '# The repository configuration is authoritative; edits here are replaced.\n' +
     '# Files matching these rules are synchronized; other Drive files remain only in Drive.\n' +
-    '# Existing local directory or mount point for the other side of the sync.\n' +
-    `destination: ${yamlString(cfg.destination)}\n` +
     '\n' +
     '# Seconds of inactivity before reconciling filesystem changes.\n' +
     `debounce: ${cfg.debounce}\n` +
@@ -152,6 +153,12 @@ export function renderConfigYaml(cfg: Config): string {
     'items:\n' +
     `${itemsYaml}\n`
   );
+}
+
+export function renderLocalConfigYaml(destination: string): string {
+  return '# Local machine configuration; ignored by Git.\n' +
+    '# Set the existing directory or mount point for the other side of the sync.\n' +
+    `destination: ${yamlString(destination)}\n`;
 }
 
 export type DestinationCheck =

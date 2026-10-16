@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, test } from 'node:test';
 
-import { parseConfig, renderConfigYaml } from '../src/config.js';
+import { loadConfig, parseConfig, renderConfigYaml } from '../src/config.js';
 import { DEFAULT_EXTENSIONS } from '../src/constants.js';
 import { addMarkdownIdentity, identityFromContent } from '../src/identity.js';
 import { clockTime, createLogger, withTimestamp } from '../src/output.js';
@@ -94,6 +97,19 @@ describe('Markdown identity footprint', () => {
 });
 
 describe('configuration', () => {
+  test('loads shared rules with the machine-local destination', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'gsynchro-config-'));
+    await mkdir(path.join(root, '.gsynchro'));
+    try {
+      await writeFile(path.join(root, '.gsynchro', 'gsynchro.yml'), 'items: ["docs/**/*.*"]\n');
+      await writeFile(path.join(root, '.gsynchro', 'gsynchro.local.yml'), 'destination: ../drive\n');
+      const config = await loadConfig(path.join(root, '.gsynchro', 'gsynchro.yml'), root);
+      assert.equal(config.destination, path.resolve(root, '../drive'));
+      assert.deepEqual(config.items, ['docs/**/*.*']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
   test('applies defaults and resolves the destination against the repository', () => {
     const config = parseConfig('destination: ../drive\nitems: ["docs/**/*.*"]\n', '/work/repo');
 
@@ -113,7 +129,6 @@ describe('configuration', () => {
   });
 
   const invalid: Array<[string, string]> = [
-    ['missing destination', 'items: ["*.*"]'],
     ['empty items', 'destination: /d\nitems: []'],
     ['negative debounce', 'destination: /d\nitems: ["*.*"]\ndebounce: -1'],
     ['NaN debounce', 'destination: /d\nitems: ["*.*"]\ndebounce: .nan'],
@@ -129,7 +144,7 @@ describe('configuration', () => {
     });
   }
 
-  test('rendered YAML parses back to the same configuration', () => {
+  test('shared YAML omits the machine-specific destination', () => {
     const config = {
       destination: '/mnt/drive/project',
       debounce: 5,
@@ -138,7 +153,8 @@ describe('configuration', () => {
       extensions: ['.md', '.pdf'],
     };
 
-    assert.deepEqual(parseConfig(renderConfigYaml(config), '/r'), config);
+    assert.equal(renderConfigYaml(config).includes('destination:'), false);
+    assert.deepEqual(parseConfig(renderConfigYaml(config), '/r').items, config.items);
   });
 });
 

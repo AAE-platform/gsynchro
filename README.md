@@ -103,7 +103,8 @@ The chatbot remains the planning and control surface. To control a server-side r
 ```text
 my-project/
 ├── .gsynchro/
-│   └── gsynchro.yml
+│   ├── gsynchro.yml
+│   └── gsynchro.local.yml  # ignored by Git; unique to this machine
 ├── docs/
 │   ├── architecture.md
 │   └── decisions.md
@@ -119,7 +120,6 @@ my-project/
 For example, select the project guidance, milestones, and task files in `.gsynchro/gsynchro.yml`:
 
 ```yaml
-destination: /absolute/path/to/drive/my-project
 debounce: 5
 items:
   - "README.md"
@@ -127,6 +127,12 @@ items:
   - "docs/**/*.md"
   - "milestones/**/*.md"
   - "tasks/**/*.md"
+```
+
+Set the machine-specific destination in `.gsynchro/gsynchro.local.yml` (created by the setup wizard and ignored by Git):
+
+```yaml
+destination: /absolute/path/to/drive/my-project
 ```
 
 `src/` is intentionally not selected: this tool is designed for a controlled set of documentation and task files, not for synchronizing the source tree. The local agent works directly in the repository source tree.

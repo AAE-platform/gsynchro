@@ -2,6 +2,12 @@
 
 Newest first. Entries are added by `npm run release` from CURRENT_CHANGE.md.
 
+## v0.3.6 — Keep the destination local to each machine
+
+_2026-10-16_
+
+The shared `.gsynchro/gsynchro.yml` now contains only synchronization rules. Each machine stores its own destination in the Git-ignored `.gsynchro/gsynchro.local.yml`, which the setup wizard creates when needed. This lets a repository use a different mounted folder on each development machine.
+
 ## v0.3.5 — Transient synchronization progress
 
 _2026-10-07_
