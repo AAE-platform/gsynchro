@@ -176,15 +176,10 @@ export async function ensureConfigGitIgnore(
     return;
   }
 
-  const existingEntries = new Set(contents.split(/\r?\n/).map((line) => line.trim()));
-  const missingEntries = CONFIG_GITIGNORE_ENTRIES.filter(
-    (entry) => !existingEntries.has(entry),
-  );
-
-  if (missingEntries.length > 0) {
-    log.warn(
-      `[gsynchro] warning: ${gitignore} exists but is missing ignore entr${missingEntries.length === 1 ? 'y' : 'ies'}: ${missingEntries.join(', ')}`,
-    );
+  const expected = `${CONFIG_GITIGNORE_ENTRIES.join('\n')}\n`;
+  if (contents !== expected) {
+    log.warn(`[gsynchro] restoring managed ${gitignore} to its required ignore rules`);
+    await writeFile(gitignore, expected, 'utf8');
   }
 }
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -8,6 +8,7 @@ import { loadConfig, parseConfig, renderConfigYaml } from '../src/config.js';
 import { DEFAULT_EXTENSIONS } from '../src/constants.js';
 import { addMarkdownIdentity, identityFromContent } from '../src/identity.js';
 import { clockTime, createLogger, withTimestamp } from '../src/output.js';
+import { ensureConfigGitIgnore } from '../src/status.js';
 import {
   directoryMayContainConfiguredItem,
   folderOrPatternToItem,
@@ -110,6 +111,19 @@ describe('configuration', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+  test('migrates legacy shared destination to local configuration', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'gsynchro-config-'));
+    await mkdir(path.join(root, '.gsynchro'));
+    try {
+      await writeFile(path.join(root, '.gsynchro', 'gsynchro.yml'), 'destination: ../drive\nitems: ["docs/**/*.*"]\n');
+      const config = await loadConfig(path.join(root, '.gsynchro', 'gsynchro.yml'), root);
+      assert.equal(config.destination, path.resolve(root, '../drive'));
+      assert.equal((await readFile(path.join(root, '.gsynchro', 'gsynchro.local.yml'), 'utf8')).includes('../drive'), true);
+      assert.equal((await readFile(path.join(root, '.gsynchro', 'gsynchro.yml'), 'utf8')).includes('destination:'), false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
   test('applies defaults and resolves the destination against the repository', () => {
     const config = parseConfig('destination: ../drive\nitems: ["docs/**/*.*"]\n', '/work/repo');
 
@@ -155,6 +169,26 @@ describe('configuration', () => {
 
     assert.equal(renderConfigYaml(config).includes('destination:'), false);
     assert.deepEqual(parseConfig(renderConfigYaml(config), '/r').items, config.items);
+  });
+});
+
+describe('managed gitignore', () => {
+  test('restores edited rules and logs the repair', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'gsynchro-gitignore-'));
+    const directory = path.join(root, '.gsynchro');
+    await mkdir(directory);
+    const gitignore = path.join(directory, '.gitignore');
+    await writeFile(gitignore, 'user-rule\n');
+    const lines: string[] = [];
+    const log = createLogger({ out: (line) => lines.push(line), err: (line) => lines.push(line) }, false);
+    try {
+      await ensureConfigGitIgnore(root, log);
+      assert.match(await readFile(gitignore, 'utf8'), /gsynchro\.local\.yml/);
+      assert.ok(!lines.join('\n').includes('user-rule'));
+      assert.match(lines.join('\n'), /restoring managed/);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 

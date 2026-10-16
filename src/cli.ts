@@ -11,7 +11,7 @@ import { SyncService } from './service.js';
 import { runSetup } from './setup.js';
 import { ensureMachineId } from './status.js';
 import { prepareDestination } from './sync.js';
-import type { SyncContext } from './types.js';
+import type { Config, SyncContext } from './types.js';
 
 const USAGE = `Usage: gsynchro [options]
 
@@ -71,16 +71,26 @@ async function main(): Promise<void> {
   const repoRoot = process.cwd();
   const configFile = configPath(repoRoot);
 
-  if (args.includes('--setup') || !(await pathExists(configFile)) || !(await pathExists(localConfigPath(repoRoot)))) {
+  if (args.includes('--setup') || !(await pathExists(configFile))) {
     if (!(await runSetup(repoRoot))) {
       return;
     }
   }
 
-  let config = await loadConfig(configFile, repoRoot);
-  if (!(await validateDestinationCandidate(repoRoot, config.destination)).ok) {
+  let config: Config;
+  try {
+    config = await loadConfig(configFile, repoRoot, log);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== 'gsynchro.local.yml: "destination" is required') throw error;
     if (!(await runSetup(repoRoot))) return;
-    config = await loadConfig(configFile, repoRoot);
+    config = await loadConfig(configFile, repoRoot, log);
+  }
+  const destinationCheck = await validateDestinationCandidate(repoRoot, config.destination);
+  if (!destinationCheck.ok) {
+    log.warn(`[gsynchro] configured destination is unavailable: ${destinationCheck.error}`);
+    log.warn('[gsynchro] enter the new destination location in setup');
+    if (!(await runSetup(repoRoot))) return;
+    config = await loadConfig(configFile, repoRoot, log);
   }
   const ctx: SyncContext = {
     repoRoot,

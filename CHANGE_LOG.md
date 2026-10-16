@@ -2,6 +2,12 @@
 
 Newest first. Entries are added by `npm run release` from CURRENT_CHANGE.md.
 
+## v0.3.7 — Harden startup configuration recovery
+
+_2026-10-16_
+
+Generated shared and machine-local YAML configuration files now explain their roles and where each setting belongs. At startup, gsynchro restores its managed `.gsynchro/.gitignore` rules, migrates a legacy destination from the shared configuration into the machine-local file, and reports when a shared destination is ignored. If the configured destination is unavailable, setup now reports the problem and asks for its replacement.
+
 ## v0.3.6 — Keep the destination local to each machine
 
 _2026-10-16_

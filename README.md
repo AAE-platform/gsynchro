@@ -282,11 +282,11 @@ npm run gsynchro -- --setup
 
 ## Configuration
 
-The setup wizard creates `.gsynchro/gsynchro.yml` for you. On a first setup, its `items` list always starts with eligible files in the project root and then includes only common documentation directories that actually exist in that repository. To write or edit the file by hand instead, create it in the project root. This example represents a project that has `docs/` and `tasks/`:
+The setup wizard creates `.gsynchro/gsynchro.yml` and `.gsynchro/gsynchro.local.yml` for you. The shared file contains rules committed with the project; the local file holds the machine-specific destination and is ignored by Git. On a first setup, the shared file's `items` list always starts with eligible files in the project root and then includes only common documentation directories that actually exist in that repository. To write or edit the files by hand instead, use these examples for a project that has `docs/` and `tasks/`:
 
 ```yaml
-# Existing local directory or mount point for the other side of the sync.
-destination: /home/alex/Drive/projects/my-project
+# Shared project configuration. Commit this file so all machines use
+# the same synchronization rules. The destination goes in gsynchro.local.yml.
 
 # Seconds of inactivity before reconciling filesystem changes.
 debounce: 5
@@ -313,11 +313,19 @@ items:
   - "tasks/**/*.*"
 ```
 
+`.gsynchro/gsynchro.local.yml`:
+
+```yaml
+# Machine-specific configuration; ignored by Git. Set the existing local
+# folder or mount point used for the other side of the sync on this machine.
+destination: /home/alex/Drive/projects/my-project
+```
+
 ### Configuration fields
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `destination` | Yes | Path to the existing destination directory. Relative paths are resolved from the process working directory; an absolute path is recommended. |
+| `destination` | Yes, in `gsynchro.local.yml` | Path to the existing destination directory. Relative paths are resolved from the process working directory; an absolute path is recommended. |
 | `items` | Yes | A non-empty list of glob patterns, relative to the project root, that selects files for synchronization. `*.*` selects eligible files in the project root only. On first setup, the wizard adds that pattern plus only existing directories named `adr`, `decisions`, `docs`, `mockups`, `prompts`, `tasks`, `stack`, `documents`, `documentation`, `milestones`, `governance`, `ai`, `agents`, or `architecture`, each recursively. |
 | `extensions` | No | A non-empty list of file extensions eligible for synchronization, each written with its leading dot (`.md`, not `md`); matching is case-insensitive. Defaults to `.md`, `.txt`, `.png`, `.jpg`, `.jpeg`, `.svg`, `.pdf`. Narrow it (e.g. to just `.md`) or extend it (e.g. add `.docx`, `.csv`, `.json`) to fit what the project's governance actually needs. |
 | `maxFileSizeMiB` | No | Maximum size of an eligible file, in MiB. Defaults to `10`; it must be greater than `0`. The setup wizard asks for this value. |
@@ -593,7 +601,7 @@ The following rules are always applied, regardless of the configured `items` pat
 
 `.gsynchro/machine-id.json` is created once per machine and is ignored by Git. It identifies the writer of status history entries; it is not a lock and does not coordinate multiple running instances.
 
-When it starts, gsynchro creates `.gsynchro/.gitignore` with rules for its machine ID, status file, and temporary status files if the file does not exist. If it already exists, gsynchro leaves it unchanged and warns when any of those rules are missing.
+When it starts, gsynchro creates `.gsynchro/.gitignore` with rules for its machine ID, status file, and temporary status files if the file does not exist. This file is managed by gsynchro: if it has been edited, gsynchro restores the required rules and logs that it did so. The machine-specific destination belongs in `.gsynchro/gsynchro.local.yml`; a legacy `destination` still found in `.gsynchro/gsynchro.yml` is ignored when a local value exists. On the first run after upgrading, if the local file is missing and the shared file still has `destination`, gsynchro moves that value into the local file and removes it from the shared configuration. If the configured directory is missing or inaccessible, startup reports the problem and opens setup to ask for a replacement path.
 
 ```gitignore
 machine-id.json

@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import YAML from 'yaml';
 
@@ -14,7 +14,7 @@ import {
   normalizeExtension,
   normalizeRelative,
 } from './paths.js';
-import type { Config } from './types.js';
+import type { Config, Logger } from './types.js';
 import { configPath, localConfigPath } from './layout.js';
 
 /**
@@ -108,11 +108,28 @@ export function parseConfig(raw: string, baseDirectory: string): Config {
 export async function loadConfig(
   _configFile: string,
   baseDirectory: string,
+  log?: Logger,
 ): Promise<Config> {
   const sharedRaw = await readFile(configPath(baseDirectory), 'utf8');
-  const localRaw = await readFile(localConfigPath(baseDirectory), 'utf8');
   const shared = YAML.parse(sharedRaw) as Record<string, unknown>;
-  const local = YAML.parse(localRaw) as Record<string, unknown>;
+  let local: Record<string, unknown>;
+  try {
+    local = YAML.parse(await readFile(localConfigPath(baseDirectory), 'utf8')) as Record<string, unknown>;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if (typeof shared.destination !== 'string' || !shared.destination.trim()) {
+      throw new Error('gsynchro.local.yml: "destination" is required');
+    }
+    const legacyDestination = shared.destination;
+    await writeFile(localConfigPath(baseDirectory), renderLocalConfigYaml(legacyDestination), 'utf8');
+    delete shared.destination;
+    await writeFile(configPath(baseDirectory), YAML.stringify(shared), 'utf8');
+    log?.warn('[gsynchro] migrated destination from gsynchro.yml to gsynchro.local.yml');
+    local = { destination: legacyDestination };
+  }
+  if (shared.destination !== undefined) {
+    log?.warn('[gsynchro] destination in gsynchro.yml is ignored; use gsynchro.local.yml');
+  }
   if (typeof local.destination !== 'string' || !local.destination.trim()) {
     throw new Error('gsynchro.local.yml: "destination" is required');
   }
@@ -133,10 +150,10 @@ export function renderConfigYaml(cfg: Config): string {
     .join('\n');
 
   return (
-    `${CONFIG_MIRROR_MARKER}\n` +
-    '# This file is generated from .gsynchro/gsynchro.yml in the repository.\n' +
-    '# The repository configuration is authoritative; edits here are replaced.\n' +
-    '# Files matching these rules are synchronized; other Drive files remain only in Drive.\n' +
+    '# Shared project configuration for gsynchro.\n' +
+    '# Commit this file so every machine uses the same synchronization rules.\n' +
+    '# Set the local destination separately in .gsynchro/gsynchro.local.yml;\n' +
+    '# destination values here are legacy and will be migrated or ignored.\n' +
     '\n' +
     '# Seconds of inactivity before reconciling filesystem changes.\n' +
     `debounce: ${cfg.debounce}\n` +
@@ -156,8 +173,9 @@ export function renderConfigYaml(cfg: Config): string {
 }
 
 export function renderLocalConfigYaml(destination: string): string {
-  return '# Local machine configuration; ignored by Git.\n' +
-    '# Set the existing directory or mount point for the other side of the sync.\n' +
+  return '# Machine-specific gsynchro configuration; this file is ignored by Git.\n' +
+    '# Set destination to the existing local folder or mount point used on this machine.\n' +
+    '# Do not share or commit this path; it can differ between machines.\n' +
     `destination: ${yamlString(destination)}\n`;
 }
 
