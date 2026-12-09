@@ -3,9 +3,10 @@ import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { validateRoots } from './config.js';
+import { DEFAULT_MAX_DEPTH } from './constants.js';
 import { ensureMarkdownIdentity, hashFile, isMarkdownPath } from './identity.js';
 import { sideRoot } from './layout.js';
-import { isAllowedRelativePath, normalizeRelative } from './paths.js';
+import { directoryDepth, isAllowedRelativePath, isWithinMaxDepth, normalizeRelative } from './paths.js';
 import type {
   CollectResult,
   CandidateFile,
@@ -27,12 +28,13 @@ export async function collectCandidates(
   items: string[],
   extensions: ReadonlySet<string>,
   maxFileSize: number,
+  maxDepth: number = DEFAULT_MAX_DEPTH,
 ): Promise<CollectResult> {
   /*
    * fast-glob does the configured path filtering.
    * The fixed safety rules below are applied independently.
    */
-  const candidates = await fg(items, {
+  const options = {
     cwd: root,
     onlyFiles: true,
     unique: true,
@@ -45,7 +47,23 @@ export async function collectCandidates(
       '**/.gsynchro/**',
       '**/.trash/**',
     ],
-  });
+  };
+
+  /* fast-glob counts depth from each pattern's static base, not from cwd.
+   * Bound each task separately and skip bases already outside our scope. */
+  const candidates = new Set<string>();
+  for (const task of fg.generateTasks(items, options)) {
+    const baseDepth = directoryDepth(task.base);
+    if (baseDepth > maxDepth) {
+      continue;
+    }
+    for (const candidate of await fg(task.patterns, {
+      ...options,
+      deep: maxDepth - baseDepth + 1,
+    })) {
+      candidates.add(candidate);
+    }
+  }
 
   const files: CandidateFile[] = [];
   const oversized: Array<{ relativePath: string; size: number }> = [];
@@ -53,7 +71,7 @@ export async function collectCandidates(
   for (const candidate of candidates) {
     const relativePath = normalizeRelative(candidate);
 
-    if (!isAllowedRelativePath(relativePath, extensions)) {
+    if (!isWithinMaxDepth(relativePath, maxDepth) || !isAllowedRelativePath(relativePath, extensions)) {
       continue;
     }
 
@@ -110,6 +128,7 @@ export async function scanSide(
     ctx.config.items,
     new Set(ctx.config.extensions),
     ctx.config.maxFileSizeMiB * 1024 * 1024,
+    ctx.config.maxDepth,
   );
 
   const result = new Map<string, FileSnapshot>();
@@ -237,5 +256,7 @@ export async function scanCurrentState(
       ...repoScan.duplicateIdentities,
       ...driveScan.duplicateIdentities,
     ],
+    ignoredPaths: Object.keys(knownStatus?.files ?? {})
+      .filter((relativePath) => !isWithinMaxDepth(relativePath, ctx.config.maxDepth)),
   };
 }

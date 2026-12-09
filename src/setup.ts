@@ -15,6 +15,7 @@ import {
   DEFAULT_EXTENSIONS,
   DEFAULT_ITEM_SOURCES,
   DEFAULT_MAX_FILE_SIZE_MIB,
+  DEFAULT_MAX_DEPTH,
   PREVIEW_SAMPLE_SIZE,
   PREVIEW_WARN_FILE_COUNT,
   PREVIEW_WARN_TOTAL_BYTES,
@@ -100,6 +101,7 @@ async function previewSelection(
   items: string[],
   extensions: string[],
   maxFileSizeMiB: number,
+  maxDepth: number,
   rl: Interface,
 ): Promise<boolean> {
   console.log('\n  Scanning matched files (preview only, nothing is copied)...');
@@ -107,8 +109,8 @@ async function previewSelection(
   const extensionSet = new Set(extensions);
 
   const [repoResult, driveResult] = await Promise.all([
-    collectCandidates(repoRoot, items, extensionSet, maxFileSizeMiB * 1024 * 1024),
-    collectCandidates(destination, items, extensionSet, maxFileSizeMiB * 1024 * 1024),
+    collectCandidates(repoRoot, items, extensionSet, maxFileSizeMiB * 1024 * 1024, maxDepth),
+    collectCandidates(destination, items, extensionSet, maxFileSizeMiB * 1024 * 1024, maxDepth),
   ]);
 
   const repoFiles = repoResult.files;
@@ -299,6 +301,22 @@ export async function runSetup(repoRoot: string): Promise<boolean> {
       }
     }
 
+    let maxDepth: number | undefined;
+
+    while (maxDepth === undefined) {
+      const defaultMaxDepth = existing?.maxDepth ?? DEFAULT_MAX_DEPTH;
+      const answer = await rl.question(
+        `Maximum directory depth (0 = root files only) [${defaultMaxDepth}]: `,
+      );
+      const parsed = Number(answer.trim() || String(defaultMaxDepth));
+
+      if (Number.isSafeInteger(parsed) && parsed >= 0) {
+        maxDepth = parsed;
+      } else {
+        console.log('  Enter an integer >= 0.');
+      }
+    }
+
     let items: string[] | undefined;
 
     while (items === undefined) {
@@ -337,7 +355,7 @@ export async function runSetup(repoRoot: string): Promise<boolean> {
         ]),
       ];
 
-      if (await previewSelection(repoRoot, destination, selectedItems, extensions, maxFileSizeMiB, rl)) {
+      if (await previewSelection(repoRoot, destination, selectedItems, extensions, maxFileSizeMiB, maxDepth, rl)) {
         items = selectedItems;
       }
     }
@@ -363,6 +381,7 @@ export async function runSetup(repoRoot: string): Promise<boolean> {
     console.log(`  extensions:  ${extensions.join(', ')}`);
     console.log(`  items:       ${items.join(', ')}`);
     console.log(`  maxFileSizeMiB: ${maxFileSizeMiB}`);
+    console.log(`  maxDepth:    ${maxDepth}`);
     console.log(`  debounce:    ${debounce}s`);
     console.log('');
 
@@ -382,6 +401,7 @@ export async function runSetup(repoRoot: string): Promise<boolean> {
       items,
       extensions,
       maxFileSizeMiB,
+      maxDepth,
       debounce,
     };
 

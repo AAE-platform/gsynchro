@@ -131,6 +131,7 @@ describe('configuration', () => {
       destination: '/work/drive',
       debounce: 3,
       maxFileSizeMiB: 10,
+      maxDepth: 5,
       items: ['docs/**/*.*'],
       extensions: DEFAULT_EXTENSIONS,
     });
@@ -148,6 +149,9 @@ describe('configuration', () => {
     ['NaN debounce', 'destination: /d\nitems: ["*.*"]\ndebounce: .nan'],
     ['zero max file size', 'destination: /d\nitems: ["*.*"]\nmaxFileSizeMiB: 0'],
     ['negative max file size', 'destination: /d\nitems: ["*.*"]\nmaxFileSizeMiB: -1'],
+    ...[-1, 1.5, '"2"', '.inf', '.nan', 'null', 'true'].map((value): [string, string] => [
+      `invalid maxDepth ${value}`, `items: ["**/*.*"]\nmaxDepth: ${value}`,
+    ]),
     ['bad extension', 'destination: /d\nitems: ["*.*"]\nextensions: [".tar.gz"]'],
     ['empty file', ''],
   ];
@@ -163,12 +167,18 @@ describe('configuration', () => {
       destination: '/mnt/drive/project',
       debounce: 5,
       maxFileSizeMiB: 25,
+      maxDepth: 2,
       items: ['docs/**/*.*', 'tasks/"quoted".md'],
       extensions: ['.md', '.pdf'],
     };
 
     assert.equal(renderConfigYaml(config).includes('destination:'), false);
     assert.deepEqual(parseConfig(renderConfigYaml(config), '/r').items, config.items);
+    assert.equal(parseConfig(renderConfigYaml(config), '/r').maxDepth, 2);
+  });
+
+  test('accepts zero directory depth', () => {
+    assert.equal(parseConfig('items: ["**/*.*"]\nmaxDepth: 0', '/r').maxDepth, 0);
   });
 });
 

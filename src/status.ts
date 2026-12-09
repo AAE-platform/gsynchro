@@ -78,7 +78,7 @@ export function withStatusHistory(
 }
 
 /**
- * The common state after a reconciliation. Paths skipped during the scan
+ * The common state after a reconciliation. Skipped and out-of-scope paths
  * keep their previous entry (if any), so that they are not later mistaken
  * for new or deleted files.
  */
@@ -88,6 +88,9 @@ export function buildStatusFromState(
 ): StatusFile {
   const files: Record<string, StatusEntry> = {};
   const skippedPaths = new Set(state.skipped.map((item) => item.relativePath));
+  for (const relativePath of state.ignoredPaths ?? []) {
+    skippedPaths.add(relativePath);
+  }
 
   const allPaths = new Set<string>([
     ...state.repo.keys(),

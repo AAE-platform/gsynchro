@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
+import { renderConfigYaml } from '../src/config.js';
 import { SyncService } from '../src/service.js';
 import type { SyncResult } from '../src/types.js';
 import { createFixture, waitFor, type Fixture } from './helpers.js';
@@ -11,6 +12,60 @@ let service: SyncService | undefined;
 afterEach(async () => {
   await service?.stop();
   await fx?.cleanup();
+});
+
+for (const maxDepth of [0, 1]) {
+  test(`watchers prune directories beyond depth ${maxDepth} and still restore the config mirror`, async (t) => {
+    fx = await createFixture(t.fullName, { items: ['**/*.*'], maxDepth, debounce: 0.1 });
+    const boundaryFile = maxDepth === 0 ? 'boundary.txt' : 'docs/boundary.txt';
+    await fx.write('repo', boundaryFile, 'original');
+    await fx.write('repo', 'docs/deep/ignored.txt', 'repo only');
+    await fx.write('drive', 'docs/deep/remote.txt', 'drive only');
+    const debug: string[] = [];
+    fx.ctx.log.debug = (message) => { debug.push(message); };
+    service = new SyncService(fx.ctx, { fallbackScanIntervalMs: 0 });
+    await service.reconcileNow();
+    service.start();
+    await waitFor(async () => debug.filter((line) => line.startsWith('READY ')).length === 2);
+
+    /* Inspect real chokidar registrations to verify that traversal is pruned,
+     * rather than merely filtering file events after walking the subtree. */
+    for (const watcher of service['watchers']) {
+      const watched = watcher.getWatched();
+      assert.ok(watched['.']);
+      assert.equal(Boolean(watched.docs), maxDepth === 1);
+      assert.equal(watched['docs/deep'], undefined);
+    }
+
+    await fx.write('repo', boundaryFile, 'updated');
+    await waitFor(async () => await fx!.read('drive', boundaryFile) === 'updated');
+    assert.equal(await fx.exists('drive', 'docs/deep/ignored.txt'), false);
+    assert.equal(await fx.exists('repo', 'docs/deep/remote.txt'), false);
+
+    await fx.write('drive', '.gsynchro/gsynchro.yml', 'edited mirror');
+    await waitFor(async () => await fx!.read('drive', '.gsynchro/gsynchro.yml') === renderConfigYaml(fx!.ctx.config));
+    assert.ok(!fx.output.some((line) => line.startsWith('👀') && line.includes('docs/deep/')));
+  });
+}
+
+test('fallback scans honor the depth limit without repeatedly queuing excluded tracked files', async (t) => {
+  fx = await createFixture(t.fullName, { items: ['**/*.*'], debounce: 0.1 });
+  await fx.write('repo', 'docs/deep/note.txt', 'tracked before lowering depth');
+  await fx.sync();
+  fx.ctx.config.maxDepth = 0;
+  const debug: string[] = [];
+  fx.ctx.log.debug = (message) => { debug.push(message); };
+  const results: SyncResult[] = [];
+  service = new SyncService(fx.ctx, {
+    fallbackScanIntervalMs: 100,
+    onSync: (result) => results.push(result),
+  });
+  await service.reconcileNow();
+  service.start();
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal(results.length, 1);
+  assert.ok(!debug.some((line) => line.startsWith('FALLBACK ')));
+  assert.equal(await fx.read('drive', 'docs/deep/note.txt'), 'tracked before lowering depth');
 });
 
 test('the watcher service propagates changes on both sides', async (t) => {

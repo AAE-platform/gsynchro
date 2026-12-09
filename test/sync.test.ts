@@ -140,6 +140,100 @@ describe('changes after a baseline', () => {
 });
 
 describe('filters and safety rules', () => {
+  test('the default depth stops at five directory levels and can be increased', async () => {
+    fx.ctx.config.items = ['**/*.*'];
+    const boundary = 'docs/a/b/c/d/note.txt';
+    const deeper = 'docs/a/b/c/d/e/note.md';
+    await fx.write('repo', boundary, 'five levels');
+    await fx.write('drive', deeper, '# Six levels\n');
+
+    assert.equal((await fx.sync()).result, 'completed');
+    assert.equal(await fx.read('drive', boundary), 'five levels');
+    assert.equal(await fx.exists('repo', deeper), false);
+    assert.equal(await fx.read('drive', deeper), '# Six levels\n');
+
+    fx.ctx.config.maxDepth = 6;
+    assert.equal((await fx.sync()).result, 'completed');
+    assert.equal(stripIdentity(await fx.read('repo', deeper)), '# Six levels\n');
+  });
+
+  for (const items of [
+    ['**/*.*'],
+    ['docs/**/*.*', 'tasks/deep/**/*.*', 'docs/child/explicit.txt', '!docs/excluded.*'],
+  ]) {
+    test(`bounds recursive scans from the root with ${items.join(', ')}`, async () => {
+      fx.ctx.config.items = items;
+      fx.ctx.config.maxDepth = 1;
+      await fx.write('repo', 'docs/note.txt', 'at the limit');
+      await fx.write('repo', 'docs/child/deeper.txt', 'outside the limit');
+      await fx.write('repo', 'docs/child/explicit.txt', 'explicit but too deep');
+      await fx.write('drive', 'tasks/deep/import.txt', 'outside static base');
+      await fx.write('drive', 'docs/remote.txt', 'at the limit on drive');
+
+      const result = await fx.sync();
+
+      assert.equal(result.result, 'completed');
+      assert.equal(await fx.read('drive', 'docs/note.txt'), 'at the limit');
+      assert.equal(await fx.read('repo', 'docs/remote.txt'), 'at the limit on drive');
+      assert.equal(await fx.exists('drive', 'docs/child/deeper.txt'), false);
+      assert.equal(await fx.exists('drive', 'docs/child/explicit.txt'), false);
+      assert.equal(await fx.exists('repo', 'tasks/deep/import.txt'), false);
+    });
+  }
+
+  test('zero depth synchronizes only root files even with recursive patterns', async () => {
+    fx.ctx.config.items = ['**/*.*', 'docs/**/*.*', 'docs/explicit.txt'];
+    fx.ctx.config.maxDepth = 0;
+    await fx.write('repo', 'root.txt', 'repo root');
+    await fx.write('drive', 'remote.txt', 'drive root');
+    await fx.write('repo', 'docs/explicit.txt', 'too deep');
+    await fx.write('drive', 'docs/remote.txt', 'too deep');
+
+    assert.equal((await fx.sync()).result, 'completed');
+    assert.equal(await fx.read('drive', 'root.txt'), 'repo root');
+    assert.equal(await fx.read('repo', 'remote.txt'), 'drive root');
+    assert.equal(await fx.exists('drive', 'docs/explicit.txt'), false);
+    assert.equal(await fx.exists('repo', 'docs/remote.txt'), false);
+  });
+
+  test('lowering and restoring depth preserves tracked files and their baseline', async () => {
+    const file = 'docs/child/note.txt';
+    await fx.write('repo', file, 'original');
+    await fx.sync();
+    const previous = (await fx.status()).files[file];
+
+    fx.ctx.config.maxDepth = 1;
+    await fx.remove('drive', file);
+    assert.equal((await fx.sync()).result, 'up-to-date');
+    assert.equal(await fx.read('repo', file), 'original');
+    assert.deepEqual((await fx.status()).files[file], previous);
+    assert.deepEqual(await fx.trash('repo'), []);
+
+    fx.ctx.config.maxDepth = 2;
+    const result = await fx.sync();
+    assert.equal(result.result, 'completed');
+    assert.deepEqual(result.operations.map((operation) => operation.type), ['delete']);
+    assert.equal(await fx.exists('repo', file), false);
+    assert.equal((await fx.trash('repo')).length, 1);
+  });
+
+  test('does not traverse directories beyond the depth limit', {
+    skip: process.getuid?.() === 0 ? 'root can read any directory' : false,
+  }, async () => {
+    fx.ctx.config.items = ['docs/**/*.*'];
+    fx.ctx.config.maxDepth = 1;
+    await fx.write('repo', 'docs/note.txt', 'selected');
+    await fx.write('repo', 'docs/deep/inaccessible.txt', 'outside scope');
+    const directory = path.join(fx.root('repo'), 'docs/deep');
+    await chmod(directory, 0);
+    try {
+      assert.equal((await fx.sync()).result, 'completed');
+      assert.equal(await fx.read('drive', 'docs/note.txt'), 'selected');
+    } finally {
+      await chmod(directory, 0o700);
+    }
+  });
+
   test('ignores extensions that are not configured', async () => {
     await fx.write('repo', 'docs/code.ts', 'export {}');
     await fx.write('drive', 'docs/data.json', '{}');

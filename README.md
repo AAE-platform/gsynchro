@@ -294,6 +294,9 @@ debounce: 5
 # Maximum size of a synchronized file, in MiB.
 maxFileSizeMiB: 10
 
+# Maximum directory depth from either root (0 = root files only).
+maxDepth: 5
+
 # File extensions eligible for synchronization (case-insensitive).
 extensions:
   - ".md"
@@ -329,9 +332,14 @@ destination: /home/alex/Drive/projects/my-project
 | `items` | Yes | A non-empty list of glob patterns, relative to the project root, that selects files for synchronization. `*.*` selects eligible files in the project root only. On first setup, the wizard adds that pattern plus only existing directories named `adr`, `decisions`, `docs`, `mockups`, `prompts`, `tasks`, `stack`, `documents`, `documentation`, `milestones`, `governance`, `ai`, `agents`, or `architecture`, each recursively. |
 | `extensions` | No | A non-empty list of file extensions eligible for synchronization, each written with its leading dot (`.md`, not `md`); matching is case-insensitive. Defaults to `.md`, `.txt`, `.png`, `.jpg`, `.jpeg`, `.svg`, `.pdf`. Narrow it (e.g. to just `.md`) or extend it (e.g. add `.docx`, `.csv`, `.json`) to fit what the project's governance actually needs. |
 | `maxFileSizeMiB` | No | Maximum size of an eligible file, in MiB. Defaults to `10`; it must be greater than `0`. The setup wizard asks for this value. |
+| `maxDepth` | No | Maximum directory depth from either root, applied to watchers, synchronization scans, fallback scans, and the setup preview. Defaults to `5`; it must be an integer greater than or equal to `0`. `0` includes only root files; `1` also includes files in immediate subdirectories. The setup wizard asks for this value. |
 | `debounce` | No | Quiet period in seconds before a reconciliation. Defaults to `3`; `0` runs without an additional delay. |
 
 Patterns in `items` are evaluated against both roots, and a file must also have one of the extensions in `extensions` to be eligible. This split is deliberate: once `extensions` says what kinds of files are in scope, `items` can use broader patterns like `docs/**/*.*` instead of repeating the extension in every pattern. For example, `docs/**/*.md` selects Markdown files below `docs/` on both sides, while `docs/**/*.*` selects every file below `docs/` whose extension is currently listed in `extensions`. Files still need to pass the fixed safety rules described below.
+
+Recursive patterns such as `**/*.*` stop at `maxDepth`, which counts from the repository or destination root, including any fixed prefix in the pattern. With `maxDepth: 2`, `docs/note.md` and `docs/design/note.md` are eligible, while `docs/design/archive/note.md` is outside scope. An explicit filename also obeys this limit. Directories beyond the limit are not traversed or watched, and periodic scans use the same limit. This bounds recursive monitoring, especially destination polling on large mounted folders. Narrow `items` to the documentation directories you need to reduce the number of directories visited at each level.
+
+Existing configurations without `maxDepth` now use the default of `5`; set a larger finite value if your documentation lives deeper. Lowering the limit leaves deeper files intact on both sides and retains their saved synchronization baseline. Raising it later resumes comparison with that baseline, including changes or deletions made while those files were outside scope. Restart gsynchro after editing the configuration.
 
 ### Drive-side synchronization notice
 

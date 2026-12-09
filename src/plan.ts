@@ -111,8 +111,12 @@ export function detectMoves(
   const previousLocations = uniquePreviousIdentityPaths(previousStatus);
   const repoPaths = uniqueIdentityPaths(current.repo);
   const drivePaths = uniqueIdentityPaths(current.drive);
+  const ignoredPaths = new Set(current.ignoredPaths);
 
   for (const [identity, previous] of previousLocations) {
+    if (ignoredPaths.has(previous.path)) {
+      continue;
+    }
     const repoPath = repoPaths.get(identity);
     const drivePath = drivePaths.get(identity);
 
@@ -160,6 +164,9 @@ export function buildSyncPlan(
   current: CurrentState,
 ): SyncOperation[] {
   const { operations, handledPaths } = detectMoves(previousStatus, current);
+  for (const relativePath of current.ignoredPaths ?? []) {
+    handledPaths.add(relativePath);
+  }
 
   /*
    * A file skipped on either side (e.g. grown beyond the size limit) is

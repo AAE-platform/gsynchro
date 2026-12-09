@@ -19,6 +19,16 @@ export function hasGlobMagic(segment: string): boolean {
   return /[*?[\]{}]/.test(segment);
 }
 
+/** Number of directory levels in a relative directory path. */
+export function directoryDepth(relativePath: string): number {
+  const normalized = normalizeRelative(relativePath);
+  return !normalized || normalized === '.' ? 0 : normalized.split('/').length;
+}
+
+export function isWithinMaxDepth(relativeFilePath: string, maxDepth: number): boolean {
+  return directoryDepth(relativeFilePath) - 1 <= maxDepth;
+}
+
 export function folderOrPatternToItem(value: string): string {
   const normalized = normalizeRelative(
     value.trim().replace(/\/+$/, ''),
@@ -102,7 +112,7 @@ export function isAllowedRelativePath(
  * filter. Do not let a root pattern such as `*.*` turn that into a recursive
  * watch of an entire checkout: it is deliberately root-only. This conservative
  * check keeps only directories which can still lead to at least one configured
- * item. A `**` remains intentionally recursive.
+ * item. Recursive patterns are additionally bounded by the service's depth limit.
  */
 export function directoryMayContainConfiguredItem(
   relativePath: string,

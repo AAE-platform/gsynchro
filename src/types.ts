@@ -9,6 +9,8 @@ export interface Config {
   debounce: number;
   /** Maximum synchronized file size in MiB. */
   maxFileSizeMiB: number;
+  /** Maximum directory depth from either root; 0 includes only root files. */
+  maxDepth: number;
   /** Glob patterns relative to the root of each side. */
   items: string[];
   /** Lower-case extensions including the leading dot. */
@@ -72,6 +74,8 @@ export interface CurrentState {
   drive: Map<string, FileSnapshot>;
   skipped: SkippedFile[];
   duplicateIdentities: DuplicateIdentity[];
+  /** Previously tracked paths beyond the depth limit retain their baseline. */
+  ignoredPaths?: readonly string[];
 }
 
 export type SyncOperation =

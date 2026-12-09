@@ -305,6 +305,8 @@ destination: /home/alex/GDrive/projects/my-project
 
 debounce: 5
 
+maxDepth: 5
+
 items:
   - "*.md"
   - "docs/**/*.md"
@@ -312,6 +314,8 @@ items:
   - "tasks/**/*.md"
   - "usecases/**/*.md"
 ```
+
+`maxDepth` limits directory traversal and monitoring from each synchronization root; it defaults to `5`. Use `0` for root files only, `1` to include immediate subdirectories, or another non-negative integer for a deeper tree. The limit also applies to synchronization and the 60-second fallback scan, so files deeper than the limit are outside scope. For example, `docs/design/note.md` needs at least `maxDepth: 2`. Lowering the limit leaves deeper files intact and retains their synchronization baseline. Narrow `items` to the documentation directories you actually need to keep destination polling from traversing a broad mounted tree. Restart gsynchro after changing the configuration.
 
 The rclone mount must be available before starting:
 

@@ -7,6 +7,7 @@ import {
   DEFAULT_DEBOUNCE_SECONDS,
   DEFAULT_EXTENSIONS,
   DEFAULT_MAX_FILE_SIZE_MIB,
+  DEFAULT_MAX_DEPTH,
 } from './constants.js';
 import {
   isPathInside,
@@ -85,6 +86,17 @@ export function parseConfig(raw: string, baseDirectory: string): Config {
     parsed.extensions ?? DEFAULT_EXTENSIONS
   ).map(normalizeExtension);
 
+  if (
+    parsed.maxDepth !== undefined &&
+    (
+      typeof parsed.maxDepth !== 'number' ||
+      !Number.isSafeInteger(parsed.maxDepth) ||
+      parsed.maxDepth < 0
+    )
+  ) {
+    throw new Error('gsynchro.yml: "maxDepth" must be an integer >= 0');
+  }
+
   const invalidExtension = extensions.find(
     (extension) => !isValidExtension(extension),
   );
@@ -100,6 +112,7 @@ export function parseConfig(raw: string, baseDirectory: string): Config {
     destination: path.resolve(baseDirectory, parsed.destination ?? '.'),
     debounce: parsed.debounce ?? DEFAULT_DEBOUNCE_SECONDS,
     maxFileSizeMiB: parsed.maxFileSizeMiB ?? DEFAULT_MAX_FILE_SIZE_MIB,
+    maxDepth: parsed.maxDepth ?? DEFAULT_MAX_DEPTH,
     items: parsed.items.map(normalizeRelative),
     extensions,
   };
@@ -160,6 +173,9 @@ export function renderConfigYaml(cfg: Config): string {
     '\n' +
     '# Maximum size of a synchronized file, in MiB.\n' +
     `maxFileSizeMiB: ${cfg.maxFileSizeMiB}\n` +
+    '\n' +
+    '# Maximum directory depth from either root (0 = root files only).\n' +
+    `maxDepth: ${cfg.maxDepth}\n` +
     '\n' +
     '# File extensions eligible for synchronization (case-insensitive).\n' +
     'extensions:\n' +

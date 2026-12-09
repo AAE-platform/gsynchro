@@ -58,6 +58,8 @@ A file is synchronized only when both its path and extension match the rules bel
 
 Maximum file size: **${cfg.maxFileSizeMiB} MiB**.
 
+Maximum directory depth: **${cfg.maxDepth}** from this folder (0 means root files only). Files deeper than this limit remain outside synchronization, even when a path pattern contains \`**\`.
+
 ### Eligible extensions
 
 ${extensions}

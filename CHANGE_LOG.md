@@ -2,6 +2,14 @@
 
 Newest first. Entries are added by `npm run release` from CURRENT_CHANGE.md.
 
+## v0.4.0 — Configurable directory depth for recursive synchronization
+
+_2026-12-09_
+
+Recursive patterns now stop at a configurable `maxDepth` (default: 5) measured from each synchronization root. The same limit applies to filesystem watchers, synchronization scans, the periodic fallback scan, and the setup preview, reducing recursive monitoring and destination polling in deeply nested folders. Set `0` for root files only or choose a larger non-negative integer in `.gsynchro/gsynchro.yml` or the setup wizard.
+
+Files beyond the limit remain untouched, and previously synchronized files retain their saved baseline when the limit is lowered. Increasing it later resumes synchronization against that baseline. The startup log and generated destination notice show the configured depth.
+
 ## v0.3.7 — Harden startup configuration recovery
 
 _2026-10-16_

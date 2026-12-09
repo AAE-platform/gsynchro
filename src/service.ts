@@ -7,9 +7,11 @@ import { sideRoot, statusPath } from './layout.js';
 import { emojiText, sideLabel } from './output.js';
 import {
   directoryMayContainConfiguredItem,
+  directoryDepth,
   hasExcludedSegment,
   isAllowedRelativePath,
   isConfigMirrorPath,
+  isWithinMaxDepth,
   normalizeRelative,
 } from './paths.js';
 import { collectCandidates, snapshotsFromStatus } from './scan.js';
@@ -224,6 +226,7 @@ export class SyncService {
           this.ctx.config.items,
           extensions,
           this.ctx.config.maxFileSizeMiB * 1024 * 1024,
+          this.ctx.config.maxDepth,
         );
         const current = new Map(files.map((file) => [file.relativePath, file]));
         const previous = snapshotsFromStatus(status, side);
@@ -237,7 +240,7 @@ export class SyncService {
         }
 
         for (const relativePath of previous.keys()) {
-          if (!current.has(relativePath)) {
+          if (isWithinMaxDepth(relativePath, this.ctx.config.maxDepth) && !current.has(relativePath)) {
             this.ctx.log.debug(`FALLBACK ${side.toUpperCase()} detected removal: ${relativePath}`);
             this.queueEvent(side, 'poll', relativePath);
           }
@@ -261,6 +264,7 @@ export class SyncService {
       interval: 1000,
       ignoreInitial: true,
       items: config.items,
+      maxDepth: config.maxDepth,
       extensions: config.extensions,
     });
 
@@ -291,9 +295,11 @@ export class SyncService {
           normalizedPath.toLowerCase() === '.gsynchro';
         const ignored = (!isConfigMirror && !isConfigDirectory && hasExcludedSegment(normalizedPath)) ||
           (!isConfigMirror && !isConfigDirectory && info?.isDirectory() === true &&
-            !directoryMayContainConfiguredItem(normalizedPath, config.items)) ||
+            (directoryDepth(normalizedPath) > config.maxDepth ||
+              !directoryMayContainConfiguredItem(normalizedPath, config.items))) ||
           (!isConfigMirror && info?.isFile() === true &&
-            !isAllowedRelativePath(relativePath, extensionSet));
+            (!isWithinMaxDepth(normalizedPath, config.maxDepth) ||
+              !isAllowedRelativePath(relativePath, extensionSet)));
         if (ignored) {
           log.debug(`FILTER ${side.toUpperCase()} ignored: ${relativePath}`);
         }
